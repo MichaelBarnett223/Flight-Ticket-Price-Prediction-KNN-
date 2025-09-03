@@ -1,0 +1,156 @@
+"""
+Learning Agent using KNN Classifier for Flight Ticket Price Prediction
+
+"""
+
+import pandas as pd
+import matplotlib.pyplot as plt
+from sklearn.preprocessing import LabelEncoder
+from sklearn.model_selection import train_test_split
+from sklearn.neighbors import KNeighborsRegressor
+from sklearn.metrics import mean_squared_error, r2_score
+from difflib import get_close_matches  
+
+label_encoder_airline = LabelEncoder()
+label_encoder_source = LabelEncoder()
+label_encoder_destination = LabelEncoder()
+
+class FlightTicketPredictionAgentkNN:
+    
+    def load_data(self, file_path):
+        # Load the flight data from an Excel file
+        df = pd.read_excel(file_path, engine='openpyxl')
+        self.df = df
+        print(df.head())  # Display the first few rows of the data
+        print(df.shape)  # Show the shape of the dataset (rows, columns)
+        
+        # Predefined lists for valid inputs
+        self.valid_airlines = df['Airline'].unique().tolist()
+        self.valid_sources = df['Source'].unique().tolist()
+        self.valid_destinations = df['Destination'].unique().tolist()
+
+    def visualizeData_bef_modeling(self):   
+        print('\n Visualize Flight Data Patterns Before Modeling')
+        df = self.df
+                
+        # Variables of interest: Flight Duration and Price
+        x = df['Duration']
+        y = df['Price']
+
+        # Create a scatter plot
+        plt.figure(figsize=(8, 6))
+        plt.scatter(x, y, color='blue', alpha=0.5)
+        plt.xlabel('Flight Duration (hours)')
+        plt.ylabel('Price ($)')
+        plt.title('Scatter Plot: Flight Duration vs. Price')
+        plt.show()
+        
+    def data_preprocessing(self):
+        df = self.df
+        
+        # Encode the 'Airline', 'Source', and 'Destination' columns into numerical values
+        df['Airline_encoded'] = label_encoder_airline.fit_transform(df['Airline'])
+        df['Source_encoded'] = label_encoder_source.fit_transform(df['Source'])
+        df['Destination_encoded'] = label_encoder_destination.fit_transform(df['Destination'])
+        
+        print('\n DATA ENCODING')
+        print(df)  # Show the dataframe after encoding
+        
+        # Features: Airline, Source, Destination, Duration, Total Stops
+        features = df[['Airline_encoded', 'Source_encoded', 'Destination_encoded', 'Duration', 'Total_Stops']].to_numpy()
+        # Labels: Price (the price of the flight ticket)
+        label = df['Price'].to_numpy()
+        
+        # Split the data into training and testing sets (80% train, 20% test)
+        X_train, X_test, y_train, y_test = train_test_split(features, label, test_size=0.2, random_state=42)
+        
+        # Store the data for later use
+        self.df = df
+        self.X_train = X_train
+        self.X_test = X_test
+        self.y_train = y_train
+        self.y_test = y_test
+        
+    def train_agent_predict_test(self):   
+        X_train = self.X_train
+        y_train = self.y_train
+        X_test = self.X_test
+        
+        # Create and train the k-NN regressor model
+        kNN_learner = KNeighborsRegressor(n_neighbors=5)
+        kNN_learner.fit(X_train, y_train)
+                
+        # Store the predictions on the test data
+        self.pred = kNN_learner.predict(X_test)
+        self.kNN_learner = kNN_learner
+        
+        
+    def evaluate_KNN_agent(self):     
+        print('\n PERFORMANCE EVALUATIONS')
+        
+        # Calculate and print mean squared error and R^2 score
+        mse = mean_squared_error(self.y_test, self.pred)
+        r2 = r2_score(self.y_test, self.pred)
+        
+        print(f'Mean Squared Error: {mse}')
+        print(f'R^2 Score: {r2}')
+      
+    def predict_new_percept(self, airline, source, destination, duration, total_stops): 
+        # Validate inputs using fuzzy matching
+        airline_matched = get_close_matches(airline, self.valid_airlines, n=1, cutoff=0.6)
+        source_matched = get_close_matches(source, self.valid_sources, n=1, cutoff=0.6)
+        destination_matched = get_close_matches(destination, self.valid_destinations, n=1, cutoff=0.6)
+        
+        if airline_matched:
+            airline_encoded = label_encoder_airline.transform([airline_matched[0]])[0]
+        else:
+            print(f"Unknown airline '{airline}', using default value.")
+            airline_encoded = label_encoder_airline.transform([self.valid_airlines[0]])[0]  # Use first airline as default
+            
+        if source_matched:
+            source_encoded = label_encoder_source.transform([source_matched[0]])[0]
+        else:
+            print(f"Unknown source '{source}', using default value.")
+            source_encoded = label_encoder_source.transform([self.valid_sources[0]])[0]  # Use first source as default
+            
+        if destination_matched:
+            destination_encoded = label_encoder_destination.transform([destination_matched[0]])[0]
+        else:
+            print(f"Unknown destination '{destination}', using default value.")
+            destination_encoded = label_encoder_destination.transform([self.valid_destinations[0]])[0]  # Use first destination as default
+        
+        # Predict the price for a new flight
+        new_pred = self.kNN_learner.predict([[airline_encoded, source_encoded, destination_encoded, duration, total_stops]])
+                       
+        print('\n Predicted Ticket Price = $', round(new_pred[0], 2))
+
+#----------------------------Class Driver --------------------------------------    
+agent = FlightTicketPredictionAgentkNN()
+
+file_path = 'flight_ticket_data.xlsx'  # Make sure to have this dataset in the correct format
+
+agent.load_data(file_path)
+
+agent.visualizeData_bef_modeling()
+
+agent.data_preprocessing()
+
+agent.train_agent_predict_test()
+
+agent.evaluate_KNN_agent()
+
+# Agent designed as semi-autonomous with prompts or files
+
+print('\n PREDICT NEW INSTANCES')
+while True:       
+    airline = str(input("Enter airline (e.g., Jet Airways, IndiGo): "))
+    source = str(input("Enter source city or airport: "))
+    destination = str(input("Enter destination city or airport: "))
+    duration = float(input("Enter flight duration (in hours): "))
+    total_stops = int(input("Enter total stops (e.g., 0 for nonstop): "))
+
+    agent.predict_new_percept(airline, source, destination, duration, total_stops)   
+
+    n = input("\n Please press Enter-key to continue or enter 'q' to Quit: ")
+    if n.strip() == 'q':
+        break
